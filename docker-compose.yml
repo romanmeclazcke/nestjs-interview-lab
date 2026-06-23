@@ -1,0 +1,80 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api-gateway:
+    build: .
+    command: npm run start:dev
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      JWT_SECRET: change-this-secret-in-production
+      DATABASE_PATH: /data/api-gateway.sqlite
+      RMQ_URL: amqp://rabbitmq:5672
+      ORDERS_QUEUE: orders_queue
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - api_gateway_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  orders-service:
+    build: .
+    command: npm run start:orders:dev
+    environment:
+      ORDERS_DATABASE_PATH: /data/orders-service.sqlite
+      RMQ_URL: amqp://rabbitmq:5672
+      ORDERS_QUEUE: orders_queue
+      PAYMENTS_QUEUE: payments_queue
+      NOTIFICATIONS_QUEUE: notifications_queue
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - orders_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  payments-service:
+    build: .
+    command: npm run start:payments:dev
+    environment:
+      RMQ_URL: amqp://rabbitmq:5672
+      PAYMENTS_QUEUE: payments_queue
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  notifications-service:
+    build: .
+    command: npm run start:notifications:dev
+    environment:
+      NOTIFICATIONS_DATABASE_PATH: /data/notifications-service.sqlite
+      RMQ_URL: amqp://rabbitmq:5672
+      NOTIFICATIONS_QUEUE: notifications_queue
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - notifications_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  api_gateway_data:
+  orders_data:
+  notifications_data:
